@@ -3,7 +3,7 @@
 // Spectrographe / Spectrograph
 // Sources OpenSCAD des fichiers STL / OpenSCAD sources of the STL files
 // Auteur / Author : Christian Buil - STAROS Projects
-// Version 1.4 - Nov. 17, 2026
+// Version 1.6 - 01/12/2026
 // =====================================================================
 
 
@@ -125,6 +125,7 @@ module contour_exterieur_arrondi()
 // =====================================================================
 // CAPOT INFÉRIEUR / BOTTOM COVER
 // Pièce / Part : 1-2-capot-inferieur
+// Rev. 29/11/2026
 // =====================================================================
 
 module capot_inferieur()
@@ -195,7 +196,7 @@ module capot_inferieur()
            
             // Logement du tube collimateur / Collimator tube seat
             translate([-98.7, 0, 30]) rotate([0, 90, 0])
-                cylinder(h = 40, d = 39.58);      
+                cylinder(h = 40, d = 39.60);      
             translate([-80, 0, 30]) rotate([0, 90, 0])
                 cylinder(h = 45, d = 36);         
                 
@@ -266,6 +267,7 @@ module capot_inferieur()
 // =====================================================================
 // CAPOT SUPÉRIEUR / TOP COVER
 // Pièce / Part : 2-2-capot-superieur
+// Rev. 29/11/2026
 // =====================================================================
 
 module capot_superieur()
@@ -339,7 +341,7 @@ module capot_superieur()
             // Collimator tube seat
             // ---------------------------------------------------------
             translate([-98.7, 0, 0]) rotate([0, 90, 0])
-                cylinder(h = 40, d = 39.58);
+                cylinder(h = 40, d = 39.60);
             translate([-80, 0, 0]) rotate([0, 90, 0])
                 cylinder(h = 45, d = 36);
 
@@ -395,7 +397,8 @@ module capot_superieur()
 
 // =====================================================================
 // TUBE COLLIMATEUR / COLLIMATOR TUBE
-// Pièce / Part : 3-1-tube-collimateur
+// Pièce / Part : 3-2-tube-collimateur
+// Rev. 01/12/2026 (ajout d'une rainure / add a groove)
 // =====================================================================
 
 module tube_collimateur()
@@ -467,9 +470,12 @@ module tube_collimateur()
         for (angle = [0, 120, -120])
             rotate([0, 0, angle])
                 translate([17, 0, -epsilon])
-                    cylinder(h = 4.5 + epsilon, d = 3.3);
-
+                    cylinder(h = 4.5 + epsilon, d = 3.35);
+        
+        // Rainure / Groove
+        translate([-2.65/2, 19.8 - 1.5, hauteur_tube - 27 + epsilon]) cube([2.65, 5, 25]); 
     }
+
 }
 
 // =====================================================================
@@ -558,7 +564,7 @@ module tube_camera()
             cylinder(h = 0.6 + e,
                      d1 = diametre_filetage_bague - 0.9,
                      d2 = diametre_filetage_bague + 0.3 + 2*e, $fn = 140);
-    }
+    } 
 }
 
 
@@ -607,7 +613,8 @@ module bague_objectifs()
 
 // =====================================================================
 // BAGUE DE RÉGLAGE DU FOCUS / FOCUS ADJUSTMENT RING
-// Pièce / Part : 6-1-bague-focus
+// Pièce / Part : 6-2-bague-focus
+// Rev. 01/12/2026 (cylinder(h = hauteur, d = 40.4) -> cylinder(h = hauteur, d = 40.3))
 // =====================================================================
 
 module bague_focus()
@@ -618,7 +625,7 @@ module bague_focus()
     difference()
     {
         // Anneau / Ring
-        cylinder(h = hauteur, d = 40.4);
+        cylinder(h = hauteur, d = 40.3);
 
         // Alésage / Bore
         translate([0, 0, -epsilon])
@@ -872,10 +879,15 @@ module bride_reseau()
 
 // =====================================================================
 // INTERFACE RÉSEAU / CAPOT - GRATING / COVER INTERFACE
-// Pièce / Part : 10-1-interface-reseau
+// Pièce / Part : 10-2-interface-reseau
+// Rev. 29/11/2026 (modification du jeu d'encastrement / fit clearance adjustment)
 // =====================================================================
 
-// Coupe d'un coin selon un triangle 
+// Jeu d'encastrement dans l'ouverture du capot inférieur, en mm.
+// Fit clearance in the bottom cover opening, in mm.
+jeu_encastrement = 0.35;
+
+// Coupe d'un coin selon un triangle
 // Corner cut along a triangle
 module coupe_coin(points, z0, hauteur)
 {
@@ -895,21 +907,29 @@ module interface_reseau()
                          [-19.387, 15.45], [-26.3, 0.625]]);
             translate([23.5,  15, 0]) cube([12, 3, 10.2]);
             translate([23.5, -18, 0]) cube([12, 3, 10.2]);
-            
-            // Deux coins coupés / Two corners cut
+
+            // Partie encastrée dans le capot : contour exact de l'ouverture
+            // du capot inférieur (rectangle 56 x 28.3 recoupé par deux pans),
+            // réduit du jeu d'encastrement sur tous ses côtés
+            // Part fitting into the cover: exact outline of the bottom cover
+            // opening (56 x 28.3 rectangle trimmed by two faces),
+            // shrunk by the fit clearance on every side
             translate([0, 0, 10.2 - epsilon])
                 linear_extrude(height = 19.39 - 10.2 + epsilon)
-                    polygon([[-9.351, -14], [37.84, -14], [37.84, 14],
-                             [-10.987, 14], [-17.74, -0.482], [-17.74, -10.088]]);
+                    offset(delta = -jeu_encastrement)
+                        polygon([[ -9.644, -14.150], [ 38.000, -14.150],
+                                 [ 38.000,  14.150], [-10.945,  14.150],
+                                 [-18.000,  -0.979], [-18.000, -10.254]]);
         }
 
-        // Coupes de coin de la collerette, Flange corner cuts, over its full height
+        // Coupes de coin de la collerette, sur toute sa hauteur
+        // Flange corner cuts, over its full height
         coupe_coin([[-9.479, -15.661], [-26.753, -7.607], [-27.3, -16.45]],
                    -epsilon, 10.2 + 2 * epsilon);
         coupe_coin([[-26.683, 2.152], [-10.452, 15.771], [-27.3, 16.45]],
                    -epsilon, 10.2 + 2 * epsilon);
 
-        // Trous Ø3.4 traversants + lamages Ø5.9
+        // Trous Ø3.5 traversants + lamages Ø6.0
         // Ø3.5 through holes + Ø6.0 counterbores
         for (p = [[-21.7, 0], [41.8, -11], [41.8, 11]])
         {
@@ -927,16 +947,16 @@ module interface_reseau()
         translate([0, 0, -epsilon])
             cylinder(h = 20, d = 4.4);
 
-        // Lumière du bras du porte-réseau : arc de cercle de 5.5 mm de
-        // large, de rayon 29.5 centré sur le pivot, de -4.67° à +4.67°
-        // Grating holder arm slot: 5.5 mm wide circular arc, radius
-        // 29.5 centred on the pivot, from -4.67° to +4.67°
+        // Lumière du bras du porte-réseau : arc de cercle de 5.5 mm de large,
+        // de rayon 29.5 centré sur le pivot, de -angle à +angle
+        // Grating holder arm slot: 5.5 mm wide circular arc,
+        // radius 29.5 centred on the pivot, from -angle to +angle
         angle = 5.0;
         translate([0, 0, -epsilon])
         {
             // Partie courbe / Curved part
             rotate([0, 0, -angle])
-                rotate_extrude(angle = 2 * 4.67)
+                rotate_extrude(angle = 2 * angle)
                     translate([29.5 - 5.5/2, 0])
                         square([5.5, 20]);
 
@@ -945,13 +965,15 @@ module interface_reseau()
                 rotate([0, 0, a])
                     translate([29.5, 0, 0])
                         cylinder(h = 20, d = 5.5);
-        }  
+        }
     }
 }
 
+
 // =====================================================================
 // SUPPORT FENTE / SLIT SUPPORT
-// Pièce / Part : 11-2-support-fente
+// Pièce / Part : 11-3-support-fente
+// Rev. 01/12/2026 (cuvette de dégagement / relief pocket)
 // =====================================================================
 
 module support_fente()
@@ -1011,6 +1033,14 @@ module support_fente()
     // Outer half-width, shoulders included (9.9 mm)
     demi_largeur_ext = largeur_guidage / 2 + epaisseur_epaulement;
 
+    // ----- Cuvette de dégagement sous la plaque / Relief pocket under the plate -----
+    // Carré centré sous la plaque, creusé dans le plan de fente : la plaque
+    // ne repose plus que sur son pourtour (bordure de (16 - cote) / 2 = 2 mm)
+    // Square centred under the plate, cut into the slit plane: the plate
+    // now rests only on its edge (border of (16 - side) / 2 = 2 mm)
+    cote_degagement = 12;          // côté de la cuvette / pocket side
+    profondeur_degagement = 0.4;   // profondeur de la cuvette / pocket depth
+
     translate([0, 0, hauteur_plan_fente])
     difference()
     {
@@ -1029,6 +1059,15 @@ module support_fente()
             // the plate is slid in from the rear side (increasing Y)
             translate([-largeur_guidage / 2 + decalage_x, butee_y, 0])
                 cube([largeur_guidage, longueur_glissiere, 8]);
+
+            // Cuvette de dégagement, centrée sous la plaque
+            // (centre de la plaque : X = decalage_x, Y = butee_y + cote_plaque / 2)
+            // Relief pocket, centred under the plate
+            // (plate centre: X = decalage_x, Y = butee_y + cote_plaque / 2)
+            translate([decalage_x - cote_degagement / 2,
+                       butee_y + cote_plaque / 2 - cote_degagement / 2,
+                       -profondeur_degagement])
+                cube([cote_degagement, cote_degagement, profondeur_degagement + epsilon]);
 
             // Flanc droit : tout est dégagé au-dessus du plan, à droite de l'épaulement droit
             // Right flank: everything above the plane is cleared, right of the right shoulder
@@ -1074,30 +1113,37 @@ module support_fente()
         translate([6.8 + decalage_x, -6, -1.3]) cube([6, 4, 10]);
         translate([-12.8 + decalage_x, -6, -1.3]) cube([6, 4, 10]);
 
-        // Fenêtre de fente traversante 5.5 x 3.8 mm, centrée sur l'axe
-        // Through slit window 5.5 x 3.8 mm, centred on the axis
-        translate([-5.5/2, -3.8/2, -25]) cube([5.5, 3.8, 30]);
+        // Fenêtre de fente traversante, centrée sur l'axe
+        // (ancienne cote : 5.5 x 3.8 mm)
+        // Through slit window, centred on the axis
+        // (former size: 5.5 x 3.8 mm)
+        fenetre_x = 5.8;     // le long de la fente / along the slit
+        fenetre_y = 3.0;     // en travers de la fente / across the slit
+        translate([-fenetre_x / 2, -fenetre_y / 2, -25])
+            cube([fenetre_x, fenetre_y, 30]);
 
-        // Cône d'ouverture à 15° sous la fenêtre
-        // 15° opening cone below the window
+        // Cône d'ouverture à 15° sous la fenêtre, appuyé sur ses bords
+        // 15° opening cone below the window, starting from its edges
         translate([0, 0, -2])
         difference()
         {
             translate([-9, -9, -15]) cube([18, 18, 15]);
 
-            // Flancs avant et arrière / Front and rear walls (3.8 mm sides)
+            // Flancs avant et arrière (côtés de fenetre_y)
+            // Front and rear walls (fenetre_y sides)
             rotate([15, 0, 0])
-                translate([-10, 3.8/2, -30 + epsilon]) cube([20, 8, 30]);
+                translate([-10, fenetre_y / 2, -30 + epsilon]) cube([20, 8, 30]);
             rotate([-15, 0, 0])
-                translate([-10, -(8 + 3.8/2), -30 + epsilon]) cube([20, 8, 30]);
+                translate([-10, -(8 + fenetre_y / 2), -30 + epsilon]) cube([20, 8, 30]);
 
-            // Flancs gauche et droit / Left and right walls (5.5 mm sides)
+            // Flancs gauche et droit (côtés de fenetre_x)
+            // Left and right walls (fenetre_x sides)
             rotate([0, -15, 0])
-                translate([5.5/2, -10, -30 + epsilon]) cube([14, 20, 30]);
+                translate([fenetre_x / 2, -10, -30 + epsilon]) cube([14, 20, 30]);
             rotate([0, 15, 0])
-                translate([-(14 + 5.5/2), -10, -30 + epsilon]) cube([14, 20, 30]);
+                translate([-(14 + fenetre_x / 2), -10, -30 + epsilon]) cube([14, 20, 30]);
         }
-
+        
         // -------------------------------------------------------------
         // Fixation de la rondelle : 3 trous Ø2.4 traversants sur un
         // cercle Ø34
@@ -1126,15 +1172,11 @@ module support_fente()
 // chrome, chacune repérée par son numéro dans un coin. On change de
 // fente en tournant la lame de 90°.
 //
-// JGS1 glass plate 16 x 16 mm, 2 mm thick, with one chromium-coated
+// Glass plate 16 x 16 mm, 2 mm thick, with one chromium-coated
 // face. Four slits (14, 20, 26 and 32 µm) are masked in the coating,
 // each one tagged with its number in a corner. The slit is changed by
 // rotating the plate by 90°.
 //
-// Dessin allégé : les largeurs de fente ne sont PAS à l'échelle (traits
-// élargis pour être visibles) et le motif traverse la lame de part en part.
-// Lightened drawing: slit widths are NOT to scale (lines widened to be
-// visible) and the pattern goes right through the plate.
 //
 // Le chrome est posé contre le PETG, les chiffres se lisent à travers le
 // verre depuis le dessus.
@@ -1148,8 +1190,8 @@ module support_fente()
 
 fente_en_service = 20;      // 14, 20, 26 ou / or 32 : fente placée sur la fenêtre / slit placed over the window
 
-// Doivent correspondre à 11-1-support-fente.scad
-// Must match 11-1-support-fente.scad
+// Doivent correspondre à 11-xx-support-fente.scad
+// Must match 11-xx-support-fente.scad
 hauteur_plan_fente = 8.98;
 inclinaison = -15;
 butee_y = -4;
@@ -1157,6 +1199,10 @@ decalage_x = 0.0;
 
 // Rouge soutenu de la plaque / Deep red of the plate
 rouge_plaque = [0.85, 0, 0];
+
+// Opacité de la plaque à l'affichage : 1 = opaque, 0 = invisible
+// Plate opacity on display: 1 = opaque, 0 = invisible
+opacite_plaque = 0.55;
 
 // ----- Réglages du motif / Pattern settings -----
 largeur_fente = 0.08;       // largeur dessinée, identique pour les 4 fentes (20 µm x 4) / drawn width, same for the 4 slits (20 µm x 4)
@@ -1176,13 +1222,6 @@ module rect(u0, u1, v0, v1)
     translate([u0, v0]) square([u1 - u0, v1 - v0]);
 }
 
-// Numéro de coin, en miroir comme sur le dessin (lisible à travers le verre),
-// tourné de "angle" autour de son centre. L'angle est donné dans le repère du
-// dessin (vu côté chrome) : vu du dessus à travers le verre, le sens est inversé.
-// Corner number, mirrored as on the drawing (readable through the glass),
-// rotated by "angle" about its centre. The angle is given in the drawing frame
-// (seen from the chromium side): seen from above through the glass, the
-// direction is reversed.
 module numero(texte, u, v, angle = 0)
 {
     translate([u, v])
@@ -1193,10 +1232,6 @@ module numero(texte, u, v, angle = 0)
                          halign = "center", valign = "center");
 }
 
-// Une fente : trait de 4 mm à 4 mm du centre (position haute), élargi à une
-// extrémité sur 0.5 mm (repère de 10 x la largeur de fente)
-// One slit: 4 mm line at 4 mm from the centre (top position), widened at one
-// end over 0.5 mm (tab 10 x the slit width)
 module fente_motif()
 {
     w = largeur_fente;
@@ -1206,10 +1241,6 @@ module fente_motif()
     rect(-2.25, -2.25 + longueur_repere, 4 - W / 2, 4 + W / 2);  // élargissement / widened end
 }
 
-// ---------------------------------------------------------------------
-// Motif chromé dans le repère du dessin : 4 fentes, trou, numéros
-// Chromium pattern in the drawing frame: 4 slits, hole, numbers
-// ---------------------------------------------------------------------
 module motif()
 {
     // La même fente dupliquée 4 fois, tournée de 90° à chaque fois
@@ -1243,9 +1274,9 @@ function angle_fente(f) =
     f == 26 ? 90 : -90;
 
 // ---------------------------------------------------------------------
-// Lame à plat, centrée en X et Y, face chromée en Z = 0, face
+// Lame fente à plat, centrée en X et Y, face chromée en Z = 0, face
 // antireflet en Z = 2 (usage interne)
-// Plate lying flat, centred in X and Y, chromium face at Z = 0,
+// Slit plate lying flat, centred in X and Y, chromium face at Z = 0,
 // anti-reflective face at Z = 2 (internal use)
 // ---------------------------------------------------------------------
 module plaque_a_plat(fente = 32)
@@ -1263,22 +1294,21 @@ module plaque_a_plat(fente = 32)
 }
 
 // ---------------------------------------------------------------------
-// PLAQUE FENTE : dessine uniquement la lame, en rouge soutenu, déjà
+// LAME FENTE : dessine uniquement la lame, en rouge soutenu, déjà
 // inclinée de 15° et translatée pour reposer dans le support de fente :
 // face chromée contre le PETG (plan incliné), poussée contre la butée en Y,
-// entre les deux épaulements. À appeler après (ou avant) support_fente().
+// entre les deux épaulements.
 //
 // SLIT PLATE: draws only the plate, in deep red, already tilted by 15° and
 // translated to sit in the slit support: chromium face against the PETG
 // (tilted plane), pushed against the stop in Y, between the two shoulders.
-// Call it after (or before) support_fente().
 // ---------------------------------------------------------------------
-module plaque_fente(fente = fente_en_service)
+module lame_fente(fente = fente_en_service)
 {
     translate([0, 0, hauteur_plan_fente])
         rotate([inclinaison, 0, 0])
             translate([decalage_x, butee_y + 8, 0])
-                color(rouge_plaque)
+                color(rouge_plaque, alpha = opacite_plaque)
                     plaque_a_plat(fente);
 }
 
@@ -1306,7 +1336,8 @@ module bride_fente()
 
 // =====================================================================
 // TRAPPE FOCUS / FOCUS COVER
-// Pièce / Part : 13-1-trappe-focus
+// Pièce / Part : 13-2-trappe-focus
+// Rev. 01/12/2026
 // =====================================================================
 
 module trappe_focus()
@@ -1321,11 +1352,11 @@ module trappe_focus()
                 cube([9.4, 22.4, 3 + epsilon]);
         }
 
-        // Trous de fixation Ø4.6
-        // Fixing holes Ø4.6
-        for (y = [-17.18, 17.18])
+        // Trous de fixation Ø4.8
+        // Fixing holes Ø4.8
+        for (y = [-17.3, 17.3])
             translate([0, y, -epsilon])
-                cylinder(h = 6 + 2 * epsilon, d = 4.6);
+                cylinder(h = 6 + 2 * epsilon, d = 4.8);
     }
 }
 
@@ -1343,16 +1374,6 @@ module trappe_focus()
 // bride_reseau();
 // interface_reseau();
 // support_fente();
-// plaque_fente();
+// lame_fente();
 // bride_fente();
 // trappe_focus();
-
-
-
-
-
-
-
-
-
-
