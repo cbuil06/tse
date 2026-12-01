@@ -3,13 +3,126 @@
 // Système guide / Guiding system
 // Sources OpenSCAD des fichiers STL / OpenSCAD sources of the STL files
 // Auteur / Author : Christian Buil - STAROS Projects
-// Version 1.1
+// Version 1.2
+// 30/11/2026 : add of c-mont lens interface and Celestron f6.3 reduceur interface
 // =====================================================================
 
 
 $fn=150;  // Finesse des cercles / Circle resolution
 epsilon = 0.01;     // Petite marge pour des soustractions propres
                     // Small margin for clean subtractions
+                    
+                    
+// =====================================================================
+// FILETAGE MÉTRIQUE ISO (profil ISO 68-1, pas à droite)
+// ISO METRIC THREAD (ISO 68-1 profile, right-hand)
+// =====================================================================
+//
+// Profil ISO de base, sur un pas P :
+// Basic ISO profile, over one pitch P:
+//
+//   - angle des flancs 60°            / flank angle 60°
+//   - hauteur du triangle H = 0.866 P / fundamental triangle H = 0.866 P
+//   - sommet plat de largeur P/8 au diamètre nominal D
+//     flat crest, width P/8, at nominal diameter D
+//   - fond plat de largeur P/4 au diamètre intérieur D - 1.0825 P
+//     flat root, width P/4, at minor diameter D - 1.0825 P
+//   - profondeur de filet = 5H/8 = 0.541 P (0.325 mm pour P = 0.6)
+//     thread depth = 5H/8 = 0.541 P (0.325 mm for P = 0.6)
+//
+// Paramètres / Parameters :
+//   diametre      : diamètre extérieur (nominal) du filet, en mm
+//                   outside (major) diameter of the thread, mm
+//   pas           : pas du filet, en mm       / thread pitch, mm
+//   longueur      : longueur filetée, en mm   / threaded length, mm
+//   chanfrein_bas : chanfrein à 45° en z = 0, profondeur radiale en mm (0 = aucun)
+//                   45° chamfer at z = 0, radial depth in mm (0 = none)
+//   chanfrein_haut: idem en z = longueur      / same at z = length
+//
+// La pièce part de z = 0 (sa base) et monte jusqu'à z = longueur.
+// The part starts at z = 0 (its base) and goes up to z = length.
+//
+// Filetage extérieur (vis)  : utiliser tel quel dans un union().
+// External thread (screw)   : use as is, inside a union().
+// Filetage intérieur (écrou): le soustraire avec difference(),
+//                             en augmentant un peu le diamètre (jeu).
+// Internal thread (nut)     : subtract it with difference(),
+//                             with a slightly larger diameter (clearance).
+//
+// Le filet est un seul solide (polyèdre fermé)
+// The thread is one single closed solid
+// =====================================================================
+module filetage_iso(diametre, pas, longueur, chanfrein_bas = 0, chanfrein_haut = 0)
+{
+    r_ext = diametre / 2;                          // rayon au sommet / crest radius
+    r_int = r_ext - 5/8 * (sqrt(3)/2) * pas;       // rayon au fond / root radius
+
+    n_ang = 120;                                   // facettes sur un tour / facets per turn
+    n_z   = ceil(longueur / (pas / 16));           // tranches en hauteur / slices along z
+    dz    = longueur / n_z;
+
+    // Rayon du profil ISO selon la phase dans le pas (u entre 0 et 1)
+    // ISO profile radius versus phase within the pitch (u from 0 to 1)
+    function profil(u) =
+          u < 1/8   ? r_ext                                          // sommet / crest
+        : u < 7/16  ? r_ext - (u - 1/8)   / (5/16) * (r_ext - r_int) // flanc / flank
+        : u < 11/16 ? r_int                                          // fond / root
+        :             r_int + (u - 11/16) / (5/16) * (r_ext - r_int);// flanc / flank
+
+    // Rayon de la surface au point (angle a, hauteur z), chanfreins compris
+    // Surface radius at (angle a, height z), chamfers included
+    function rayon(a, z) =
+        let(
+            v  = z - a / 360 * pas,                // hélice à droite / right-hand helix
+            u  = (v - pas * floor(v / pas)) / pas,
+            rb = chanfrein_bas  > 0 ? r_ext - chanfrein_bas  + z              : 1e9,
+            rh = chanfrein_haut > 0 ? r_ext - chanfrein_haut + (longueur - z) : 1e9
+        )
+        min(profil(u), rb, rh);
+
+    points = concat(
+        [ for (i = [0 : n_z], j = [0 : n_ang - 1])
+            let(a = 360 * j / n_ang, z = i * dz, r = rayon(a, z))
+            [r * cos(a), r * sin(a), z] ],
+        [[0, 0, 0], [0, 0, longueur]]              // centres des faces / cap centres
+    );
+
+    function id(i, j) = i * n_ang + (j % n_ang);
+    bas  = (n_z + 1) * n_ang;
+    haut = bas + 1;
+
+    faces = concat(
+        [ for (i = [0 : n_z - 1], j = [0 : n_ang - 1], t = [0, 1])
+            t == 0 ? [id(i, j), id(i + 1, j),     id(i + 1, j + 1)]
+                   : [id(i, j), id(i + 1, j + 1), id(i, j + 1)] ],
+        [ for (j = [0 : n_ang - 1]) [bas,  id(0, j),       id(0, j + 1)] ],
+        [ for (j = [0 : n_ang - 1]) [haut, id(n_z, j + 1), id(n_z, j)] ]
+    );
+
+    polyhedron(points = points, faces = faces, convexity = 4);
+}                   
+
+
+// ----- Rayon des arêtes verticales extérieures / Radius of the outer vertical edges -----
+rayon_arete = 3.0;
+
+// Utilitaire CAPOT / COVER Utility
+// Contour extérieur en 2D, identique au bloc de base recoupé par les deux pans,
+// avec les angles convexes arrondis au rayon voulu
+// 2D outer outline, same as the base block trimmed by the two faces,
+// with the convex corners rounded to the chosen radius
+module contour_exterieur_arrondi()
+{
+    offset(delta = 0.01) offset(r = rayon_arete) offset(delta = -rayon_arete)
+        difference()
+        {
+            translate([-88, -73]) square([115, 105]);
+            // Pan parallèle à l'axe objectif / Face parallel to the objective axis
+            rotate(40) translate([-80.9, -86.9]) square([120, 60]);
+            // Pan perpendiculaire à l'axe objectif / Face perpendicular to the objective axis
+            rotate(40) translate([-120.9, -30]) square([40, 80]);
+        }
+}
                     
 
 // =====================================================================
@@ -464,6 +577,143 @@ module simulateur_f4()
     }
 }
 
+// =====================================================================
+// INTERFACE RÉDUCTEUR CELESTRON F/6.3 / CELESTRON F/6.3 REDUCER INTERFACE
+// =====================================================================
+
+module interface_reducteur_celestron()
+{
+    e = 0.01;                    // petit débord pour des soustractions propres
+                                 // small overlap for clean subtractions
+
+    // Taraudage SC : 2" (50.8 mm) x 24 filets par pouce (pas 1.058 mm),
+    // diamètre majoré de 0.4 mm de jeu pour un vissage sans forcer
+    // SC thread: 2" (50.8 mm) x 24 threads per inch (1.058 mm pitch),
+    // diameter increased by 0.4 mm clearance for easy screwing
+    d_sc        = 50.8 + 0.50;    // Ø51.2 mm
+    pas_sc      = 25.4 / 24;     // 1.058 mm
+    profondeur  = 9;             // profondeur filetée / threaded depth
+    chanfrein   = 0.8;           // chanfrein d'entrée à 45° / 45° entry chamfer
+
+    difference()
+    {
+        // Corps Ø70 x 48 mm (paroi de 9.5 mm autour de l'alésage Ø51)
+        // Ø70 x 48 mm body (9.5 mm wall around the Ø51 bore)
+        cylinder(h = 30 + 18, d = 70);
+
+        // Taraudage SC à la base, de z = 0 à z = 9 mm
+        // SC thread at the base, from z = 0 to z = 9 mm
+        translate([0, 0, -e])
+            filetage_iso(diametre = d_sc, pas = pas_sc, longueur = profondeur + 2 * e);
+
+        // Chanfrein d'entrée : de Ø(d_sc + 2 x chanfrein) à Ø d_sc
+        // Entry chamfer: from Ø(d_sc + 2 x chamfer) down to Ø d_sc
+        translate([0, 0, -e])
+            cylinder(h = chanfrein + e, d1 = d_sc + 2 * (chanfrein + e), d2 = d_sc);
+
+        // Alésage Ø51, du haut du taraudage jusqu'au sommet
+        // Ø51 bore, from the top of the thread up to the top of the part
+        translate([0, 0, profondeur])
+            cylinder(h = 30 + 18 - profondeur + 1, d = 51.0);
+
+        // 2 trous radiaux traversants Ø5.8 pour inserts M4, à 120° l'un de l'autre,
+        // à 20 mm de la face supérieure (z = 48 - 20 = 28 mm)
+        // 2 radial through holes Ø5.8 for M4 inserts, 120° apart,
+        // 20 mm from the top face (z = 48 - 20 = 28 mm)
+        for (a = [0, 120])
+            rotate([0, 0, a])
+                translate([20, 0, 30 + 18 - 20])
+                    rotate([0, 90, 0])
+                        cylinder(h = 20, d = 5.9);
+    }
+}
+
+// =====================================================================
+// INTERFACE M42 x 0.75 FEMELLE / M42 x 0.75 FEMALE INTERFACE
+// Plaque carrée 50 x 50 x 7 mm, taraudage M42 x 0.75 (T2) traversant,
+// légèrement décentré en x pour compenser l'inclinaison de 15° de la fente,
+// Repère d'orientation sur un côté
+// Square plate 50 x 50 x 7 mm, through M42 x 0.75 (T2) internal thread,
+// slightly off-centre in x to compensate for the 15° slit tilt,
+// Orientation mark on one side
+// =====================================================================
+
+module interface_m42_femelle()
+{
+    // Taraudage M42 x 0.75, diamètre majoré du jeu d'impression
+    // M42 x 0.75 thread, diameter increased by the printing clearance
+    d_m42 = 42.45;            // 42 mm + 0.45 mm de jeu / 42 mm + 0.45 mm clearance
+    pas   = 0.75;
+
+    // Décalage de l'axe du taraudage : compense l'inclinaison de 15° de la fente
+    // d'entrée, qui désaxe l'axe optique.
+    // Thread axis offset: compensates for the 15° tilt of the entrance slit,
+    // which shifts the optical axis.
+    decalage_x = -0.19;
+
+    difference()
+    {
+        // Plaque 50 x 50 x 7 mm, centrée sur les 4 trous de fixation
+        // 50 x 50 x 7 mm plate, centred on the 4 fixing holes
+        translate([-25, -25, 0])
+            cube([50, 50, 7]);
+
+        // Taraudage M42 x 0.75 traversant, décalé de decalage_x
+        // Through M42 x 0.75 thread, offset by decalage_x
+        translate([decalage_x, 0, -epsilon])
+            filetage_iso(diametre = d_m42, pas = pas, longueur = 7 + 2 * epsilon);
+
+        // 4 trous lisses Ø4.4 sur un carré de 40 mm (entraxe 40 mm)
+        // 4 plain holes Ø4.4 on a 40 mm square (40 mm centre distance)
+        for (x = [-20, 20], y = [-20, 20])
+            translate([x, y, -epsilon])
+                cylinder(h = 7 + 2 * epsilon, d = 4.4);
+
+        // Repère d'orientation : poinçon Ø3 sur la face x = -25, côté du décalage,
+        // profond de 0.8 mm, à z = 4. Il permet d'orienter correctement la pièce
+        // par rapport au reste du spectrographe.
+        // Orientation mark: Ø3 punch mark on the x = -25 face, on the offset side,
+        // 0.8 mm deep, at z = 4. It ensures the part is correctly oriented
+        // relative to the rest of the spectrograph.
+        translate([-24.2, 0, 4])
+            rotate([0, -90, 0])
+                cylinder(h = 10, d = 3);
+    }
+}
+
+// =====================================================================
+// ENTRETOISE POUR OBJECTIF À MONTURE C / C-MOUNT LENS SPACER
+// Plaque carrée 50 x 50 mm, dont l'épaisseur (11.24 mm) assure la mise au point
+// d'un objectif à monture C, alésage central Ø38,
+// Square plate 50 x 50 mm, whose thickness (11.24 mm) sets the focus
+// of a C-mount lens, Ø38 central bore,
+// =====================================================================
+
+module entretoise_monture_c()
+{
+    // Épaisseur de l'entretoise, qui fixe la mise au point de l'objectif :
+    // 8 + 1.12 + 1.12 + 0.25 + 0.65 + 0.1 = 11.24 mm
+    // Spacer thickness, which sets the lens focus:
+    // 8 + 1.12 + 1.12 + 0.25 + 0.65 + 0.1 = 11.24 mm
+    epaisseur = 11.24;
+
+    difference()
+    {
+        // Plaque 50 x 50 mm / 50 x 50 mm plate
+        translate([-25, -25, 0])
+            cube([50, 50, epaisseur]);
+
+        // Alésage central Ø38 / Ø38 central bore
+        translate([0, 0, -epsilon])
+            cylinder(h = epaisseur + 2 * epsilon, d = 38);
+
+        // 4 trous lisses Ø4.4 sur un carré de 40 mm (entraxe 40 mm)
+        // 4 plain holes Ø4.4 on a 40 mm square (40 mm centre distance)
+        for (x = [-20, 20], y = [-20, 20])
+            translate([x, y, -epsilon])
+                cylinder(h = epaisseur + 2 * epsilon, d = 4.4);
+    }
+}
 
 // =====================================================================
 // AFFICHAGE / DISPLAY
@@ -479,6 +729,11 @@ module simulateur_f4()
 // coulant_50mm();
 // interface_camera(rallonge = 34);
 // simulateur_f4();
+//
+// Goodies:
+// interface_reducteur_celestron();
+// interface_m42_femelle();
+// entretoise_monture_c();
 
 
 
